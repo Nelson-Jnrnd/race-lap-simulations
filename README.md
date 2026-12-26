@@ -13,6 +13,8 @@ Two cars of `sim_core/presets.py` are adjusted on the telemetry of real pole lap
 | 2026 | Silverstone (adjusted) | 1:28.3 | 1:28.1 | +0.2% | 12 km/h |
 | 2026 | Spielberg | 1:06.4 | 1:06.1 | +0.4% | 12 km/h |
 
+On Catalunya with its old chicane, where there is no telemetry, the 2024 car does 1:15.2. The median pole of 2021 and 2022 is 1:17.7, so it is 3.3% too fast.
+
 The speed error is the root mean square of the difference with the real speed. The point mass model used before had 14 to 21 km/h on the 2024 laps.
 
 ```python
