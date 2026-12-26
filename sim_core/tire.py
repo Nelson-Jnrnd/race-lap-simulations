@@ -13,9 +13,12 @@ class Tire:
 
     def __apply_stress(self, stress):
         # Increase the cumulative stress based on the stress applied during a simulation step
-        self.cumulative_stress += stress / 100
+        self.cumulative_stress += stress / 1000
 
     def __calculate_stress(self, longitudinal_force, lateral_force, vertical_force, temperature, surface_grip):
+        # Forces are in N and count the same in both directions (braking or accelerating, left or right)
+        longitudinal_force, lateral_force = abs(longitudinal_force), abs(lateral_force)
+
         # Constants for each force type
         k_longitudinal = 0.1
         k_lateral = 0.2
@@ -38,7 +41,10 @@ class Tire:
 
         return total_stress / 100
     
-    def update(self, longitudinal_force, lateral_force, vertical_force, temperature, surface_grip):
+    def update(self, longitudinal_force, lateral_force, vertical_force, temperature, surface_grip, delta_t):
+        '''Wears the tire for `delta_t` seconds under the given forces (N) and temperature (Celsius).
+
+        '''
         stress = self.__calculate_stress(
             longitudinal_force,
             lateral_force,
@@ -46,7 +52,7 @@ class Tire:
             temperature,
             surface_grip
         )
-        self.__apply_stress(stress)
+        self.__apply_stress(stress * delta_t)
         
 
     def reset(self):

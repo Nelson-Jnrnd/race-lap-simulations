@@ -43,6 +43,7 @@ class Engine:
         '''The `reset` function sets the RPM to the idle RPM and sets the gear to 1.
         
         '''
+        self._over_rev = False
         self._set_rpm(self.idle_rpm)
         self.gear = 1
 
@@ -58,9 +59,16 @@ class Engine:
         '''
         value = max(self.min_rpm, min(self.max_rpm, value))
         self._rpm = round(value)
+
+    def rpm_at(self, radius_wheel, speed, gear):
+        '''Returns the engine RPM needed to roll at a speed (m/s) in a gear, without clamping it.
+
+        '''
+        return (speed * self.ratio_gears[gear - 1] * self.ratio_differential * 60) / (2 * pi * radius_wheel)
         
     def torque_wheel(self, throttle):
-        '''The function calculates the torque at the wheel based on the given RPM and the gear ratio.
+        '''The function calculates the torque at the wheel based on the given RPM and the gear and differential
+        ratios. The engine gives no torque above its maximum RPM.
         throttle
             The throttle parameters represent the pressure on the throttle pedal between 0 and 1.
         Returns
@@ -68,7 +76,12 @@ class Engine:
             the torque of the wheel.
         
         '''
-        return self.torque_output(self._rpm) * self.ratio_gears[self.gear - 1] * throttle
+        if self._over_rev:
+            return 0
+        return self._torque_wheel_at(self._rpm, self.gear) * throttle
+
+    def _torque_wheel_at(self, rpm, gear):
+        return self.torque_output(rpm) * self.ratio_gears[gear - 1] * self.ratio_differential
     
     def force_wheel(self, radius_wheel, throttle):
         '''The function calculates the force exerted by a wheel given its RPM and radius.
@@ -100,7 +113,34 @@ class Engine:
             The speed parameter represents the speed of the vehicle in meters per second.
         
         '''
-        self._set_rpm((speed * self.ratio_gears[self.gear - 1] * self.ratio_differential * 60) / (2 * pi * radius_wheel))
+        rpm = self.rpm_at(radius_wheel, speed, self.gear)
+        self._over_rev = rpm > self.max_rpm
+        self._set_rpm(rpm)
+
+    def best_gear(self, radius_wheel, speed):
+        '''Finds the gear that pushes the hardest at a given speed, at full throttle.
+
+        Parameters
+        ----------
+        radius_wheel
+            The radius of the wheel in meters.
+        speed
+            The speed of the vehicle in meters per second.
+
+        Returns
+        -------
+            a tuple (gear, force at the wheel in N). The force is 0 when every gear is over the RPM limit.
+
+        '''
+        best = (len(self.ratio_gears), 0)
+        for gear in range(1, len(self.ratio_gears) + 1):
+            rpm = self.rpm_at(radius_wheel, speed, gear)
+            if rpm > self.max_rpm:
+                continue
+            force = self._torque_wheel_at(max(rpm, self.min_rpm), gear) / radius_wheel
+            if force > best[1]:
+                best = (gear, force)
+        return best
     
     def upshift(self):
         '''The function "upshift" increases the gear value by 1 if it is less than the length of the
