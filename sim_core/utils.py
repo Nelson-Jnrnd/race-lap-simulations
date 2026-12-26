@@ -1,3 +1,6 @@
+GRAVITY = 9.81  # m/s^2
+AIR_DENSITY = 1.2  # kg/m^3
+
 def ms_to_kph(speed_ms):
     '''The function converts a speed in meters per second to kilometers per hour.
     
@@ -58,7 +61,7 @@ def plot_torque_curve(engine):
     torque_values = [engine.torque_output(rpm) for rpm in rpms]
 
     fig, ax = plt.subplots()
-    ax.plot(torque_values)
+    ax.plot(rpms, torque_values)
     ax.grid()
     ax.set_title('Engine Torque Curve')
     ax.set_xlabel('Speed (RPM)')

@@ -1,5 +1,25 @@
 # Race simulation
-This repository is dedicated to the exploration of a race simulation for the purpose of a management game in the style of F1 manager or Motorsport Manager.
+This repository simulates a race car and computes a realistic lap time, from a physics model of the engine, the aerodynamics, the tires and the brakes.
+
+With the F1-like car of `sim_core/presets.py`, the lap of Budapest takes 1:16.6. The pole positions from 2021 to 2026 go from 1:15.2 to 1:17.4.
+
+```python
+from sim_core.lap import simulate_lap
+from sim_core.presets import f1_car
+from sim_core.track import Track
+
+lap = simulate_lap(f1_car(), Track.from_csv('data/Budapest-raceline.csv'))
+print(lap.time)
+```
+
+## Setup
+
+```
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+The notebooks show each part of the model: `lap_sim` (full lap), `car_sim` (straight line), `engine_sim`, `tire_sim` and `downforce_sim_new`.
 
 ## Track simulation
 
@@ -11,12 +31,33 @@ We use the width of the track given in the data points in the racetrack database
 
 Then we use the formula for the curvature of a curve at a particular point based on the radius of the circle that best approximates the curve at that point. The formula is used to calculate the curvature of the track at each point. The curvature could be then used to calculate the lateral forces acting on the vehicle.
 
-To determine the speed of the vehicle we will also experiment with using the curvature. By offsetting the curvature by a certain amount we can get a rough estimate of where the vehicle should be braking and accelerating.
-![curvature](fig/budapest_curvature.svg)
-**Figure 1:** Example of the braking and accelerating points based on the curvature of the track offset by 10.
+## Lap simulation
+
+The lap is solved in three steps on the racing line, in `sim_core/lap.py`:
+
+1. **Corner speed.** In a corner of curvature $\kappa$, the tires must provide the lateral force $m v^2 \kappa$. The highest speed is the one where this force equals the grip $\mu (m g + D(v))$.
+2. **Forward pass.** From the slowest corner, the car accelerates as much as the engine, the drag and the remaining grip allow.
+3. **Backward pass.** The car brakes early enough to reach each corner at its speed.
+
+The grip is shared between turning and braking or accelerating:
+
+$$
+F_{long} \leq \sqrt{(\mu (m g + D))^2 - (m v^2 \kappa)^2}
+$$
+
+![speed](fig/budapest_speed.svg)
+
+![telemetry](fig/budapest_telemetry.svg)
+
+### Limits of the model
+
+- The car is a point of mass: there is no weight transfer, no difference between the four tires and no suspension.
+- The friction coefficient doesn't drop when the load increases, so fast corners are too fast (up to about 8 g at Silverstone).
+- The track is flat, and the car always follows the same racing line.
+- The car data are estimates. The tire grip was adjusted on Budapest only.
 
 ## Car simulation
-To calculate the speed at which the cars travel around the track somewhat realistically. We need to create a simplified physics engine for the car. The different characteristics that the player can develop should affect different part of the car performance to reward him accordingly.
+To calculate the speed at which the cars travel around the track somewhat realistically, we need a simplified physics engine for the car.
 
 Should we separate the car performance for the simulation in parts we could have :
 
@@ -72,10 +113,10 @@ Here is the simulated engine performance for a 700 kg car (drag ignored). The pe
 
 ##### Wheel Torque
 
-The torque transferred to the wheels is the engine torque multiplied by the selected gear ratio :
+The torque transferred to the wheels is the engine torque multiplied by the selected gear ratio and the differential ratio :
 
 $$
-T_{wheel}=T_{engine}\times R_g[i] \times P_t
+T_{wheel}=T_{engine}\times R_g[i] \times R_d \times P_t
 $$
 
 Where $P_t$ is the throttle pressure between 0 and 1.
@@ -114,23 +155,23 @@ Where $a$, $b$ and $c$ are constants that define the aerodynamic profile of the 
 
 The tires have a certain amount of grip it can provide to the car before it starts slipping. This limits the car ability to accelerate, decelerate and turn.
 
-It is noted $G$ and varies between 0 (no grip) and 1 (maximum grip). It can vary depending on factors such as tire compound, tire life, tire temperature, track surface etc.
+It is noted $\mu$, the friction coefficient. It goes above 1 for racing tires. It can vary depending on factors such as tire compound, tire life, tire temperature, track surface etc.
 
 ##### Tire Compound
 
 
 
-| Soft | Medium | Hard | Intermediate | Wet |
-| --- | --- | --- | --- | --- |
-| 1 | 0.9 | 0.75 | 0.6 | 0.5 |
+| Soft | Medium | Hard |
+| --- | --- | --- |
+| 1.85 | 1.83 | 1.80 |
 
 ##### Tire Temperature
 
-Each compound has an optimal temperature window, outside of this range the grip decreases linearly (TODO define).
+The tires wear faster away from 90 °C. The temperature is constant for now: it doesn't change with the driving, and it doesn't change the grip.
 
 ##### Tire Wear
 
-As the tires wear, the grip decreases. We can imagine that the grip decreases linearly up to 40% where it starts to decrease exponentially. Representing the cliff in tire performance.
+As the tires wear, the grip decreases, slowly at first and then faster. Each compound loses about 6% of its grip in 18 (soft), 28 (medium) and 40 (hard) laps of Budapest. These rates are estimates.
 
 ##### Others
 
@@ -156,17 +197,17 @@ $$
 a=\frac{F}{w}
 $$
 
-We calculate $F$ the longitudinal forces on the car as $\frac{P}{v}-F_{d}$.
+We calculate $F$ the longitudinal forces on the car as $F_{wheel}-F_{d}$. $F_{wheel}$ can't exceed 60% of the grip, because only the rear wheels are driven.
 
 #### Braking Performance
 
-The force needed to stop a car is affected by it’s weight and the grip. Heavier cars require more force to stop, and cars with better grip can brake more effectively. We can calculate as :
+The force needed to stop a car is affected by it’s weight and the grip. Heavier cars require more force to stop, and cars with better grip can brake more effectively. The deceleration is:
 
 $$
-d=g\times G
+d=\frac{\min(F_{brake}, \mu \times (w \times G + D)) + F_d}{w}
 $$
 
-Where $g$ is the grip, $G$ is the gravitational acceleration (9.81)
+Where $F_{brake}$ is the most force that the brakes can apply, $G$ is the gravitational acceleration (9.81) and $D$ is the downforce.
 
 #### Grip Max Force
 There is a maximum force that can be applied to a tire before it starts slipping. This value depends on the grip coefficient of the tire and the one of the surface the car is on.
@@ -176,7 +217,7 @@ $$
 F_{friction}=μ\times F_{normal}
 $$
 
-$\mu$ is the coefficient of friction of the surface and $F_{normal}$ is the perpendicular force applied on the wheels (in other words the weight of the car).
+$\mu$ is the coefficient of friction of the surface and $F_{normal}$ is the perpendicular force applied on the wheels (the weight of the car plus the downforce).
 https://www.engineeringtoolbox.com/tractive-effort-d_1783.html
 
 Here $\mu$ is the grip of the car, a combination of the grip allowed by the surface and the tires.

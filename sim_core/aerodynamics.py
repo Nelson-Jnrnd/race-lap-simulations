@@ -1,5 +1,9 @@
 from typing import Callable
-from sim_core.utils import speed_membership
+from sim_core.utils import AIR_DENSITY, kph_to_ms, speed_membership
+
+def quadratic_profile(coef_area: float) -> 'AerodynamicProfile':
+    '''Aerodynamic force of 1/2 * rho * coef_area * v^2, where coef_area is Cl*A or Cd*A in m^2.'''
+    return AerodynamicProfile(lambda speed: 0.5 * AIR_DENSITY * coef_area * speed ** 2)
 
 class AerodynamicProfile:
     def __init__(self, baseline: Callable[[float], float], coef_low_speed: float = 1, coef_medium_speed: float = 1, coef_high_speed: float = 1):
@@ -9,25 +13,33 @@ class AerodynamicProfile:
         self.coef_high_speed = coef_high_speed
     
     def output(self, speed):
-        from sim_core.utils import kph_to_ms
         low_membership, medium_membership, high_membership = speed_membership(speed)
         out = self.baseline(kph_to_ms(speed))
         return out * self.coef_low_speed * low_membership + out * self.coef_medium_speed * medium_membership + out * self.coef_high_speed * high_membership
 
-class FrontWing:
-    class AerodynamicComponent:
-        def __init__(self, downforce: AerodynamicProfile, drag: AerodynamicProfile, base_weight: float, coef_weight: float = 1):
-            self.downforce = downforce
-            self.drag = drag
-            self.base_weight = base_weight
-            self.coef_weight = coef_weight
+class AerodynamicComponent:
+    def __init__(self, downforce: AerodynamicProfile, drag: AerodynamicProfile, base_weight: float, coef_weight: float = 1):
+        self.downforce = downforce
+        self.drag = drag
+        self.base_weight = base_weight
+        self.coef_weight = coef_weight
 
-        def get_downforce(self, speed: float):
-            return self.downforce.output(speed)
-        
-        def get_drag(self, speed: float):
-            return self.drag.output(speed)
-    
+    def get_downforce(self, speed: float):
+        return self.downforce.output(speed)
+
+    def get_drag(self, speed: float):
+        return self.drag.output(speed)
+
+    def get_mass(self):
+        return self.base_weight * self.coef_weight
+
+class RearWing(AerodynamicComponent):
+    pass
+
+class Floor(AerodynamicComponent):
+    pass
+
+class FrontWing:
     class MainPlane(AerodynamicComponent):
         def __init__(self, downforce: AerodynamicProfile, drag: AerodynamicProfile, base_weight: float, coef_weight: float = 1):
             super().__init__(downforce, drag, base_weight, coef_weight)
@@ -46,7 +58,7 @@ class FrontWing:
             if self.angle <= self.stall_angle:
                 return super().get_downforce(speed) * (self.angle + 5) / self.angle_range[-1]
             else:
-                return super().get_downforce(speed) * (self.stall_angle - 1.5 * (self.angle + 5 - self.stall_angle)) / self.angle_range[-1]
+                return super().get_downforce(speed) * (self.stall_angle + 5 - 1.5 * (self.angle - self.stall_angle)) / self.angle_range[-1]
         def get_drag(self, speed: float):
             return super().get_drag(speed) * (self.angle + 5) / self.angle_range[-1]
     
@@ -73,3 +85,6 @@ class FrontWing:
     
     def get_drag(self, speed: float):
         return (self.mainplane.get_drag(speed) + self.flaps.get_drag(speed) + self.endplates.get_drag(speed)) * (1 - self.endplates.drag_reduction_percent)
+
+    def get_mass(self):
+        return self.mainplane.get_mass() + self.flaps.get_mass() + self.endplates.get_mass()
