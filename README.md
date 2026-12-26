@@ -62,7 +62,7 @@ $$
 ### Limits of the model
 
 - The car is a point of mass: there is no weight transfer, no difference between the four tires and no suspension.
-- The track is flat, and the car always follows the same racing line. This may explain part of the gap at Suzuka.
+- The track is flat, and the car always follows the same racing line. In a quick test, the slopes alone change the lap of Suzuka by only 0.1 s, so they do not explain the gap there.
 - The car data are estimates. The load sensitivity was chosen to keep the fast corners around 6 g or less.
 
 ## Car simulation
