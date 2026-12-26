@@ -5,7 +5,7 @@ With the F1-like car of `sim_core/presets.py`, the lap times are close to the re
 
 | Track | Simulated lap | Median pole | Difference |
 | --- | --- | --- | --- |
-| Budapest | 1:16.5 | 1:16.0 | +0.7% |
+| Budapest | 1:16.6 | 1:16.0 | +0.7% |
 | Silverstone | 1:25.6 | 1:26.1 | -0.6% |
 | Catalunya (with the chicane) | 1:16.9 | 1:17.7 | -1.0% |
 | Suzuka | 1:25.8 | 1:28.8 | -3.4% |
