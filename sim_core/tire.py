@@ -1,5 +1,5 @@
 class Tire:
-    def __init__(self, compound, load_sensitivity=0.15, reference_load=8000):
+    def __init__(self, compound, load_sensitivity=0.15, reference_load=2000):
         '''
         Parameters
         ----------
@@ -8,7 +8,7 @@ class Tire:
             How fast the friction coefficient drops when the load grows. At 0.15, the coefficient loses about
         10% each time the load doubles. 0 gives a constant coefficient.
         reference_load
-            The load in Newton, on the four tires together, at which the coefficient is the one of the compound.
+            The load in Newton on one tire at which the coefficient is the one of the compound.
         '''
         self.compound = compound
         self.load_sensitivity = load_sensitivity
@@ -24,11 +24,11 @@ class Tire:
         return self.current_grip
 
     def get_grip_force(self, load):
-        '''The most force in Newton that the tires can transmit under a load in Newton. It grows with the
-        load, but slower than the load.
+        '''The most force in Newton that the tire can transmit under a load in Newton (a number or an array).
+        It grows with the load, but slower than the load.
 
         '''
-        return self.get_grip() * load * (load / self.reference_load) ** -self.load_sensitivity
+        return self.get_grip() * self.reference_load ** self.load_sensitivity * load ** (1 - self.load_sensitivity)
 
     def __apply_stress(self, stress):
         # Increase the cumulative stress based on the stress applied during a simulation step

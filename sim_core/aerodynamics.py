@@ -23,12 +23,19 @@ class AerodynamicComponent:
         self.drag = drag
         self.base_weight = base_weight
         self.coef_weight = coef_weight
+        self.open_downforce = 1
+        self.open_drag = 1
 
-    def get_downforce(self, speed: float):
-        return self.downforce.output(speed)
+    def set_open_position(self, downforce: float, drag: float):
+        '''Makes the part movable: once open, it keeps only these shares (0 to 1) of its downforce and drag.'''
+        self.open_downforce = downforce
+        self.open_drag = drag
 
-    def get_drag(self, speed: float):
-        return self.drag.output(speed)
+    def get_downforce(self, speed: float, is_open: bool = False):
+        return self.downforce.output(speed) * (self.open_downforce if is_open else 1)
+
+    def get_drag(self, speed: float, is_open: bool = False):
+        return self.drag.output(speed) * (self.open_drag if is_open else 1)
 
     def get_mass(self):
         return self.base_weight * self.coef_weight
@@ -54,13 +61,13 @@ class FrontWing:
             if angle < self.angle_range[0] or angle > self.angle_range[1]:
                 raise Exception(f"Angle must be between {self.angle_range[0]} and {self.angle_range[1]}")
             self.angle = angle
-        def get_downforce(self, speed: float):
+        def get_downforce(self, speed: float, is_open: bool = False):
             if self.angle <= self.stall_angle:
-                return super().get_downforce(speed) * (self.angle + 5) / self.angle_range[-1]
+                return super().get_downforce(speed, is_open) * (self.angle + 5) / self.angle_range[-1]
             else:
-                return super().get_downforce(speed) * (self.stall_angle + 5 - 1.5 * (self.angle - self.stall_angle)) / self.angle_range[-1]
-        def get_drag(self, speed: float):
-            return super().get_drag(speed) * (self.angle + 5) / self.angle_range[-1]
+                return super().get_downforce(speed, is_open) * (self.stall_angle + 5 - 1.5 * (self.angle - self.stall_angle)) / self.angle_range[-1]
+        def get_drag(self, speed: float, is_open: bool = False):
+            return super().get_drag(speed, is_open) * (self.angle + 5) / self.angle_range[-1]
     
     class EndPlates(AerodynamicComponent):
         def __init__(self, downforce: AerodynamicProfile, drag: AerodynamicProfile, drag_reduction_percent: float, tire_wear_reduction_percent: float, tire_temp_reduction_percent: float, base_weight: float, coef_weight: float = 1):
@@ -69,22 +76,26 @@ class FrontWing:
             self.tire_wear_reduction_percent = tire_wear_reduction_percent
             self.tire_temp_reduction_percent = tire_temp_reduction_percent
 
-        def get_downforce(self, speed: float):
-            return super().get_downforce(speed)
+        def get_downforce(self, speed: float, is_open: bool = False):
+            return super().get_downforce(speed, is_open)
         
-        def get_drag(self, speed: float):
-            return super().get_drag(speed)
+        def get_drag(self, speed: float, is_open: bool = False):
+            return super().get_drag(speed, is_open)
 
     def __init__(self, mainplane: MainPlane, flaps: Flaps, endplates: EndPlates):
         self.mainplane = mainplane
         self.flaps = flaps
         self.endplates = endplates
+
+    def set_open_position(self, downforce: float, drag: float):
+        for part in (self.mainplane, self.flaps, self.endplates):
+            part.set_open_position(downforce, drag)
     
-    def get_downforce(self, speed: float):
-        return self.mainplane.get_downforce(speed) + self.flaps.get_downforce(speed) + self.endplates.get_downforce(speed)
+    def get_downforce(self, speed: float, is_open: bool = False):
+        return self.mainplane.get_downforce(speed, is_open) + self.flaps.get_downforce(speed, is_open) + self.endplates.get_downforce(speed, is_open)
     
-    def get_drag(self, speed: float):
-        return (self.mainplane.get_drag(speed) + self.flaps.get_drag(speed) + self.endplates.get_drag(speed)) * (1 - self.endplates.drag_reduction_percent)
+    def get_drag(self, speed: float, is_open: bool = False):
+        return (self.mainplane.get_drag(speed, is_open) + self.flaps.get_drag(speed, is_open) + self.endplates.get_drag(speed, is_open)) * (1 - self.endplates.drag_reduction_percent)
 
     def get_mass(self):
         return self.mainplane.get_mass() + self.flaps.get_mass() + self.endplates.get_mass()

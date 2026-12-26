@@ -1,24 +1,26 @@
 # Race simulation
 This repository simulates a race car and computes a realistic lap time, from a physics model of the engine, the aerodynamics, the tires and the brakes.
 
-With the F1-like car of `sim_core/presets.py`, the lap times are close to the real pole positions:
+Two cars of `sim_core/presets.py` are adjusted on the telemetry of real pole laps. Only Budapest and Silverstone were used to adjust them. The other tracks check the model:
 
-| Track | Simulated lap | Median pole | Difference |
-| --- | --- | --- | --- |
-| Budapest | 1:16.6 | 1:16.0 | +0.7% |
-| Silverstone | 1:25.6 | 1:26.1 | -0.6% |
-| Catalunya (with the chicane) | 1:16.9 | 1:17.7 | -1.0% |
-| Suzuka | 1:25.8 | 1:28.8 | -3.4% |
-| Spielberg | 1:04.8 | 1:04.4 | +0.7% |
+| Season | Track | Simulated lap | Real pole | Difference | Speed error along the lap |
+| --- | --- | --- | --- | --- | --- |
+| 2024 | Budapest (adjusted) | 1:15.1 | 1:15.2 | -0.2% | 6 km/h |
+| 2024 | Silverstone (adjusted) | 1:25.7 | 1:25.8 | -0.1% | 9 km/h |
+| 2024 | Suzuka | 1:26.0 | 1:28.2 | -2.5% | 12 km/h |
+| 2024 | Spielberg | 1:05.9 | 1:04.3 | +2.4% | 11 km/h |
+| 2026 | Budapest (adjusted) | 1:16.8 | 1:17.2 | -0.5% | 8 km/h |
+| 2026 | Silverstone (adjusted) | 1:28.3 | 1:28.1 | +0.2% | 12 km/h |
+| 2026 | Spielberg | 1:06.4 | 1:06.1 | +0.4% | 12 km/h |
 
-The poles are the dry ones from 2021 to 2026 (see `data/README.md`). The tire grip was adjusted on Budapest only.
+The speed error is the root mean square of the difference with the real speed. The point mass model used before had 14 to 21 km/h on the 2024 laps.
 
 ```python
 from sim_core.lap import simulate_lap
-from sim_core.presets import f1_car
-from sim_core.track import Track
+from sim_core.presets import f1_car_2026
+from sim_core.telemetry import load_track
 
-lap = simulate_lap(f1_car(), Track.from_csv('data/Budapest-raceline.csv'))
+lap = simulate_lap(f1_car_2026(), load_track('Budapest', 2026))
 print(lap.time)
 ```
 
@@ -29,7 +31,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-The notebooks show each part of the model: `lap_sim` (full lap), `tracks_sim` (comparison with the real poles), `car_sim` (straight line), `engine_sim`, `tire_sim` and `downforce_sim_new`.
+The notebooks show each part of the model: `lap_sim` (full lap), `tracks_sim` (comparison with the real telemetry), `battery_sim` (movable wings and battery), `car_sim` (straight line), `engine_sim`, `tire_sim` and `downforce_sim_new`. `python -m scripts.fit_car 2024` adjusts a car again (it needs `scipy`).
 
 ## Track simulation
 
@@ -45,25 +47,49 @@ Then we use the formula for the curvature of a curve at a particular point based
 
 The lap is solved in three steps on the racing line, in `sim_core/lap.py`:
 
-1. **Corner speed.** In a corner of curvature $\kappa$, the tires must provide the lateral force $m v^2 \kappa$. The highest speed is the one where this force equals the grip $\mu(N) \times N$, with the load $N = m g + D(v)$.
-2. **Forward pass.** From the slowest corner, the car accelerates as much as the engine, the drag and the remaining grip allow.
-3. **Backward pass.** The car brakes early enough to reach each corner at its speed.
+1. **Corner speed.** In a corner of curvature $\kappa$, the tires must provide the lateral force $m v^2 \kappa$. The front and rear axles share it like the weight. The highest speed is the one where the first axle reaches its grip.
+2. **Forward pass.** From the slowest corner, the car accelerates as much as the power, the drag and the remaining grip of the rear axle allow.
+3. **Backward pass.** The car brakes early enough to reach each corner at its speed, with the remaining grip of the four tires.
 
-The grip is shared between turning and braking or accelerating:
+Each axle shares its grip between turning and braking or accelerating:
 
 $$
-F_{long} \leq \sqrt{(\mu(N) \times N)^2 - (m v^2 \kappa)^2}
+F_{long} \leq \sqrt{F_{grip}^2 - F_{lat}^2}
 $$
+
+The curvature is the mean one within 20 m of each point, because a car can't change its direction at once.
 
 ![speed](fig/budapest_speed.svg)
 
 ![telemetry](fig/budapest_telemetry.svg)
 
+### Load on each tire
+
+The load of a tire comes from the weight, the downforce and the acceleration of the car (`Car.get_tire_loads`). With $h$ the height of the center of mass, $L$ the wheelbase and $t$ the distance between the left and right wheels:
+
+$$
+\Delta N_{front \to rear} = \frac{m \times a_{long} \times h}{L} \qquad \Delta N_{inside \to outside} = \frac{m \times a_{lat} \times h}{t}
+$$
+
+As the friction coefficient drops with the load, moving load from one tire to another costs grip. Each tire also wears on its own.
+
+![tire_loads](fig/budapest_tire_loads.svg)
+
+### Movable wings and battery
+
+The wings open in the DRS zones in 2024, and on every straight of 250 m or more in 2026. They close where the car needs its grip to turn.
+
+In 2026, a 350 kW motor helps the engine up to 290 km/h, then less and less until 345 km/h. The battery holds 4 MJ and starts the lap full. It is charged by the brakes, and by the engine when it gives more than the car can use. The simulation computes how much time one more Joule saves at each point of the lap, and uses the energy where it saves the most: at the exit of the corners.
+
+![battery](fig/silverstone_battery.svg)
+
 ### Limits of the model
 
-- The car is a point of mass: there is no weight transfer, no difference between the four tires and no suspension.
-- The track is flat, and the car always follows the same racing line. In a quick test, the slopes alone change the lap of Suzuka by only 0.1 s, so they do not explain the gap there.
-- The car data are estimates. The load sensitivity was chosen to keep the fast corners around 6 g or less.
+- The simulation is too slow in many fast corners, and too fast in some hairpins. The racing line may explain a part of it: it is the least curved one, not the one of the drivers.
+- One car is used for all the tracks, while the real teams change their wings.
+- The dimensions of the car, its balance and the gaps between the compounds are estimates. For the 2026 car, other sets of values fit almost as well.
+- The driver is perfect, the suspension doesn't move and the track is flat. In a quick test, the slopes alone change the lap of Suzuka by only 0.1 s.
+- The plan for the battery is approximate: other plans can be about 0.1 s faster. Real drivers also charge the battery at the end of the straights more than the simulation does.
 
 ## Car simulation
 To calculate the speed at which the cars travel around the track somewhat realistically, we need a simplified physics engine for the car.
@@ -172,7 +198,7 @@ It is noted $\mu$, the friction coefficient. It goes above 1 for racing tires. I
 
 | Soft | Medium | Hard |
 | --- | --- | --- |
-| 1.99 | 1.97 | 1.94 |
+| 1.795 | 1.777 | 1.75 |
 
 ##### Load Sensitivity
 
@@ -182,7 +208,7 @@ $$
 \mu(N)=\mu_0 \times \left(\frac{N}{N_0}\right)^{-s}
 $$
 
-Where $\mu_0$ is the coefficient of the compound at the reference load $N_0$ (8000 N on the four tires) and $s$ is the load sensitivity (0.15). Without it, the car reached 8 g in the fast corners of Silverstone. It now stays at 5.7 g.
+Where $\mu_0$ is the coefficient of the compound at the reference load $N_0$ (2000 N) and $s$ is the load sensitivity (0.124). The 2024 car reaches 6.7 g in the fastest corner of Silverstone and 7 g at Suzuka.
 
 ##### Tire Temperature
 
@@ -190,7 +216,7 @@ The tires wear faster away from 90 °C. The temperature is constant for now: it 
 
 ##### Tire Wear
 
-As the tires wear, the grip decreases, slowly at first and then faster. Each compound loses about 6% of its grip in 18 (soft), 28 (medium) and 40 (hard) laps of Budapest. These rates are estimates.
+As the tires wear, the grip decreases, slowly at first and then faster. The tires lose about 6% of their grip in 18 (soft), 28 (medium) and 40 (hard) laps of Budapest, and the rear left one the most. These rates are estimates.
 
 ##### Others
 
@@ -216,7 +242,7 @@ $$
 a=\frac{F}{w}
 $$
 
-We calculate $F$ the longitudinal forces on the car as $F_{wheel}-F_{d}$. $F_{wheel}$ can't exceed 60% of the grip, because only the rear wheels are driven.
+We calculate $F$ the longitudinal forces on the car as $F_{wheel}-F_{d}$. $F_{wheel}$ can't exceed the grip of the rear tires, which grows when the load moves to the rear.
 
 #### Braking Performance
 
