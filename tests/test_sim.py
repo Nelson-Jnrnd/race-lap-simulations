@@ -11,7 +11,8 @@ from sim_core.presets import f1_car
 from sim_core.tire import Tire
 from sim_core.track import Track
 
-BUDAPEST = Path(__file__).parent.parent / 'data' / 'Budapest-raceline.csv'
+DATA = Path(__file__).parent.parent / 'data'
+BUDAPEST = DATA / 'Budapest-raceline.csv'
 
 @pytest.fixture(scope='module')
 def budapest():
@@ -134,3 +135,18 @@ def test_compounds_and_wear(budapest):
     for _ in range(18):
         wear_tires(car, budapest, lap)
     assert 0.92 < car.tire.get_grip() / soft_compound.base_grip < 0.96
+
+def test_grip_coefficient_drops_with_the_load():
+    tire = Tire(soft_compound)
+    assert tire.get_grip_force(8000) == pytest.approx(8000 * soft_compound.base_grip)
+    assert tire.get_grip_force(8000) < tire.get_grip_force(16000) < 2 * tire.get_grip_force(8000)
+    assert Tire(soft_compound, load_sensitivity=0).get_grip_force(16000) == pytest.approx(16000 * soft_compound.base_grip)
+
+@pytest.mark.parametrize('name', ['Budapest', 'Silverstone', 'Catalunya', 'Suzuka', 'Spielberg'])
+def test_lap_times_stay_close_to_the_real_poles(name):
+    '''The tire grip was only adjusted on Budapest. The other tracks check the model.'''
+    data = np.genfromtxt(DATA / 'poles.csv', delimiter=',', names=True, dtype=None, encoding='utf-8')
+    pole = np.median(data['pole_s'][data['track'] == name])
+    lap = simulate_lap(f1_car(), Track.from_csv(DATA / f'{name}-raceline.csv'))
+    assert lap.time == pytest.approx(pole, rel=0.04)
+    assert np.abs(lap.lateral_acceleration).max() < 6.5 * 9.81

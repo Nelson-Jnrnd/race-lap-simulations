@@ -57,7 +57,7 @@ class Car:
 
     def get_grip_force(self, speed):
         '''The most force in Newton that the tires can transmit, in any direction, at a speed in m/s.'''
-        return self.tire.get_grip() * (self.get_weight() + self.get_downforce(speed))
+        return self.tire.get_grip_force(self.get_weight() + self.get_downforce(speed))
 
     def accelerate(self, delta_t):
         '''Moves the car forward in a straight line for `delta_t` seconds with the current throttle. It

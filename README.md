@@ -1,7 +1,17 @@
 # Race simulation
 This repository simulates a race car and computes a realistic lap time, from a physics model of the engine, the aerodynamics, the tires and the brakes.
 
-With the F1-like car of `sim_core/presets.py`, the lap of Budapest takes 1:16.6. The pole positions from 2021 to 2026 go from 1:15.2 to 1:17.4.
+With the F1-like car of `sim_core/presets.py`, the lap times are close to the real pole positions:
+
+| Track | Simulated lap | Median pole | Difference |
+| --- | --- | --- | --- |
+| Budapest | 1:16.5 | 1:16.0 | +0.7% |
+| Silverstone | 1:25.6 | 1:26.1 | -0.6% |
+| Catalunya (with the chicane) | 1:16.9 | 1:17.7 | -1.0% |
+| Suzuka | 1:25.8 | 1:28.8 | -3.4% |
+| Spielberg | 1:04.8 | 1:04.4 | +0.7% |
+
+The poles are the dry ones from 2021 to 2026 (see `data/README.md`). The tire grip was adjusted on Budapest only.
 
 ```python
 from sim_core.lap import simulate_lap
@@ -19,7 +29,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-The notebooks show each part of the model: `lap_sim` (full lap), `car_sim` (straight line), `engine_sim`, `tire_sim` and `downforce_sim_new`.
+The notebooks show each part of the model: `lap_sim` (full lap), `tracks_sim` (comparison with the real poles), `car_sim` (straight line), `engine_sim`, `tire_sim` and `downforce_sim_new`.
 
 ## Track simulation
 
@@ -35,14 +45,14 @@ Then we use the formula for the curvature of a curve at a particular point based
 
 The lap is solved in three steps on the racing line, in `sim_core/lap.py`:
 
-1. **Corner speed.** In a corner of curvature $\kappa$, the tires must provide the lateral force $m v^2 \kappa$. The highest speed is the one where this force equals the grip $\mu (m g + D(v))$.
+1. **Corner speed.** In a corner of curvature $\kappa$, the tires must provide the lateral force $m v^2 \kappa$. The highest speed is the one where this force equals the grip $\mu(N) \times N$, with the load $N = m g + D(v)$.
 2. **Forward pass.** From the slowest corner, the car accelerates as much as the engine, the drag and the remaining grip allow.
 3. **Backward pass.** The car brakes early enough to reach each corner at its speed.
 
 The grip is shared between turning and braking or accelerating:
 
 $$
-F_{long} \leq \sqrt{(\mu (m g + D))^2 - (m v^2 \kappa)^2}
+F_{long} \leq \sqrt{(\mu(N) \times N)^2 - (m v^2 \kappa)^2}
 $$
 
 ![speed](fig/budapest_speed.svg)
@@ -52,9 +62,8 @@ $$
 ### Limits of the model
 
 - The car is a point of mass: there is no weight transfer, no difference between the four tires and no suspension.
-- The friction coefficient doesn't drop when the load increases, so fast corners are too fast (up to about 8 g at Silverstone).
-- The track is flat, and the car always follows the same racing line.
-- The car data are estimates. The tire grip was adjusted on Budapest only.
+- The track is flat, and the car always follows the same racing line. This may explain part of the gap at Suzuka.
+- The car data are estimates. The load sensitivity was chosen to keep the fast corners around 6 g or less.
 
 ## Car simulation
 To calculate the speed at which the cars travel around the track somewhat realistically, we need a simplified physics engine for the car.
@@ -163,7 +172,17 @@ It is noted $\mu$, the friction coefficient. It goes above 1 for racing tires. I
 
 | Soft | Medium | Hard |
 | --- | --- | --- |
-| 1.85 | 1.83 | 1.80 |
+| 1.99 | 1.97 | 1.94 |
+
+##### Load Sensitivity
+
+A tire gives more grip under more load, but the friction coefficient drops. It is modelled by:
+
+$$
+\mu(N)=\mu_0 \times \left(\frac{N}{N_0}\right)^{-s}
+$$
+
+Where $\mu_0$ is the coefficient of the compound at the reference load $N_0$ (8000 N on the four tires) and $s$ is the load sensitivity (0.15). Without it, the car reached 8 g in the fast corners of Silverstone. It now stays at 5.7 g.
 
 ##### Tire Temperature
 
@@ -204,7 +223,7 @@ We calculate $F$ the longitudinal forces on the car as $F_{wheel}-F_{d}$. $F_{wh
 The force needed to stop a car is affected by it’s weight and the grip. Heavier cars require more force to stop, and cars with better grip can brake more effectively. The deceleration is:
 
 $$
-d=\frac{\min(F_{brake}, \mu \times (w \times G + D)) + F_d}{w}
+d=\frac{\min(F_{brake}, \mu(N) \times (w \times G + D)) + F_d}{w}
 $$
 
 Where $F_{brake}$ is the most force that the brakes can apply, $G$ is the gravitational acceleration (9.81) and $D$ is the downforce.
