@@ -5,15 +5,15 @@ Two cars of `sim_core/presets.py` are adjusted on the telemetry of real pole lap
 
 | Season | Track | Simulated lap | Real pole | Difference | Speed error along the lap |
 | --- | --- | --- | --- | --- | --- |
-| 2024 | Budapest (adjusted) | 1:15.1 | 1:15.2 | -0.2% | 6 km/h |
-| 2024 | Silverstone (adjusted) | 1:25.7 | 1:25.8 | -0.1% | 9 km/h |
-| 2024 | Suzuka | 1:26.0 | 1:28.2 | -2.5% | 12 km/h |
-| 2024 | Spielberg | 1:05.9 | 1:04.3 | +2.4% | 11 km/h |
-| 2026 | Budapest (adjusted) | 1:16.8 | 1:17.2 | -0.5% | 8 km/h |
-| 2026 | Silverstone (adjusted) | 1:28.3 | 1:28.1 | +0.2% | 12 km/h |
-| 2026 | Spielberg | 1:06.4 | 1:06.1 | +0.4% | 12 km/h |
+| 2024 | Budapest (adjusted) | 1:15.3 | 1:15.2 | +0.1% | 8 km/h |
+| 2024 | Silverstone (adjusted) | 1:25.6 | 1:25.8 | -0.3% | 7 km/h |
+| 2024 | Suzuka | 1:26.7 | 1:28.2 | -1.7% | 9 km/h |
+| 2024 | Spielberg | 1:05.8 | 1:04.3 | +2.3% | 12 km/h |
+| 2026 | Budapest (adjusted) | 1:17.2 | 1:17.2 | -0.1% | 7 km/h |
+| 2026 | Silverstone (adjusted) | 1:28.2 | 1:28.1 | +0.1% | 9 km/h |
+| 2026 | Spielberg | 1:06.4 | 1:06.1 | +0.4% | 11 km/h |
 
-On Catalunya with its old chicane, where there is no telemetry, the 2024 car does 1:15.2. The median pole of 2021 and 2022 is 1:17.7, so it is 3.3% too fast.
+On Catalunya with its old chicane, where there is no telemetry, the 2024 car does 1:15.0. The median pole of 2021 and 2022 is 1:17.7, so it is 3.5% too fast.
 
 The speed error is the root mean square of the difference with the real speed. The point mass model used before had 14 to 21 km/h on the 2024 laps.
 
@@ -33,7 +33,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-The notebooks show each part of the model: `lap_sim` (full lap), `tracks_sim` (comparison with the real telemetry), `battery_sim` (movable wings and battery), `car_sim` (straight line), `engine_sim`, `tire_sim` and `downforce_sim_new`. `python -m scripts.fit_car 2024` adjusts a car again (it needs `scipy`).
+The notebooks show each part of the model: `lap_sim` (full lap), `tracks_sim` (comparison with the real telemetry), `battery_sim` (movable wings and battery), `line_sim` (fastest line), `car_sim` (straight line), `engine_sim`, `tire_sim` and `downforce_sim_new`. `python -m scripts.fit_car 2024` adjusts a car again, and `python -m scripts.optimize_line Budapest` finds the line of a track again (both need `scipy`).
 
 ## Track simulation
 
@@ -65,6 +65,14 @@ The curvature is the mean one within 20 m of each point, because a car can't cha
 
 ![telemetry](fig/budapest_telemetry.svg)
 
+### Fastest line
+
+The car follows the fastest line found by `scripts/optimize_line.py`. It starts from the least curved line of TUMFTM and moves it sideways, at a point every 20 m, as long as the lap time drops. The middle of the car can go up to the edge of the track, so half of the car may use the kerb. The GPS of the real pole laps shows about the same limit.
+
+With the same car, this line is 1.6 to 3.2 s faster than the least curved one. `load_track(name, season, line='raceline')` gives the old line.
+
+![lines](fig/budapest_lines.svg)
+
 ### Load on each tire
 
 The load of a tire comes from the weight, the downforce and the acceleration of the car (`Car.get_tire_loads`). With $h$ the height of the center of mass, $L$ the wheelbase and $t$ the distance between the left and right wheels:
@@ -87,7 +95,8 @@ In 2026, a 350 kW motor helps the engine up to 290 km/h, then less and less unti
 
 ### Limits of the model
 
-- The simulation is too slow in many fast corners, and too fast in some hairpins. The racing line may explain a part of it: it is the least curved one, not the one of the drivers.
+- The simulation is still too slow in some fast corners, mostly at Spielberg, and too fast in some hairpins.
+- The fastest line of the simulation isn't closer to the GPS position of the real cars than the least curved one: both are about 2 to 3 m away on average, and the GPS itself has an error of a few meters. The lines were made for the 2024 car.
 - One car is used for all the tracks, while the real teams change their wings.
 - The dimensions of the car, its balance and the gaps between the compounds are estimates. For the 2026 car, other sets of values fit almost as well.
 - The driver is perfect, the suspension doesn't move and the track is flat. In a quick test, the slopes alone change the lap of Suzuka by only 0.1 s.
@@ -200,7 +209,7 @@ It is noted $\mu$, the friction coefficient. It goes above 1 for racing tires. I
 
 | Soft | Medium | Hard |
 | --- | --- | --- |
-| 1.795 | 1.777 | 1.75 |
+| 1.985 | 1.965 | 1.935 |
 
 ##### Load Sensitivity
 
@@ -210,7 +219,7 @@ $$
 \mu(N)=\mu_0 \times \left(\frac{N}{N_0}\right)^{-s}
 $$
 
-Where $\mu_0$ is the coefficient of the compound at the reference load $N_0$ (2000 N) and $s$ is the load sensitivity (0.124). The 2024 car reaches 6.7 g in the fastest corner of Silverstone and 7 g at Suzuka.
+Where $\mu_0$ is the coefficient of the compound at the reference load $N_0$ (2000 N) and $s$ is the load sensitivity (0.21). The 2024 car reaches 5.6 g in the fastest corner of Silverstone and 5.8 g at Suzuka.
 
 ##### Tire Temperature
 

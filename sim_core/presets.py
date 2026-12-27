@@ -13,10 +13,11 @@ from sim_core.engine import Engine
 from sim_core.tire import Tire
 
 # Results of scripts/fit_car.py
-FIT_2024 = dict(power=0.757, downforce_area=7.77, drag_area=1.564, open_drag=0.76, grip=soft_compound.base_grip,
-                load_sensitivity=0.124, brake_force=24700, front_downforce=0.434)
+FIT_2024 = dict(power=0.7946, downforce_area=5.908, drag_area=1.641, open_drag=0.7821, grip=soft_compound.base_grip,
+                load_sensitivity=0.2125, brake_force=27930, front_downforce=0.4)
 # Other sets of values fit the 2026 laps almost as well: more downforce with less grip, for example
-FIT_2026 = dict(power=0.479, downforce_area=6.51, drag_area=1.609, open_drag=0.688, grip=1.732, brake_force=24800)
+FIT_2026 = dict(power=0.4959, downforce_area=6.736, drag_area=1.668, open_drag=0.717, grip=1.702,
+                brake_force=23790)
 
 def f1_torque_curve(rpm):
     '''Torque (Nm) with a peak of 670 Nm at 8500 RPM, which gives about 740 kW at 12000 RPM.'''

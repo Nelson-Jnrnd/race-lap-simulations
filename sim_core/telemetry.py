@@ -23,26 +23,38 @@ class RealLap:
 def _read(path):
     return np.genfromtxt(path, delimiter=',', names=True, dtype=None, encoding='utf-8')
 
-def load_real_lap(name, season):
+def _move_to_line(name, distance, line):
+    '''Converts distances along the TUMFTM racing line into distances along another line of the track.'''
+    if line == 'raceline':
+        return distance
+    points = _read(DATA / f'{name}-{line}.csv')
+    track = Track(points['x_m'], points['y_m'])
+    # `raceline_m` is the distance of each point along the TUMFTM line, whose last step closes the lap
+    raceline = Track.from_csv(DATA / f'{name}-raceline.csv')
+    return np.interp(distance, np.append(points['raceline_m'], raceline.length), np.append(track.distance, track.length))
+
+def load_real_lap(name, season, line='fastline'):
     '''The pole lap of a track in a season, for the files of `data/telemetry`.'''
     laps = _read(DATA / 'telemetry' / 'laps.csv')
     lap = laps[(laps['track'] == name) & (laps['season'] == season)][0]
     samples = np.sort(_read(DATA / 'telemetry' / f'{name}-{season}.csv'), order='distance_m')
-    return RealLap(float(lap['lap_s']), float(lap['air_density']), samples['distance_m'], samples['speed_kph'] / 3.6,
-                   samples['throttle'], samples['gear'])
+    return RealLap(float(lap['lap_s']), float(lap['air_density']), _move_to_line(name, samples['distance_m'], line),
+                   samples['speed_kph'] / 3.6, samples['throttle'], samples['gear'])
 
-def load_track(name, season):
+def load_track(name, season, line='fastline'):
     '''A track with the zones where the cars of a season may open their wings.
 
-    Until 2025 these are the DRS zones. Since 2026 they are on every long straight.
+    `line` is 'fastline', the fastest line found by `scripts/optimize_line.py`, or 'raceline', the least
+    curved one of TUMFTM. Until 2025 the zones are the DRS zones. Since 2026 they are on every long straight.
     '''
-    track = Track.from_csv(DATA / f'{name}-raceline.csv')
+    track = Track.from_csv(DATA / f'{name}-{line}.csv')
     zones = _read(DATA / 'drs_zones.csv')
     zones = zones[zones['track'] == name]
     if season >= 2026 or len(zones) == 0:
         track.set_open_zones(track.find_straights())
     else:
-        track.set_open_zones([(float(zone['start_m']), float(zone['end_m'])) for zone in zones])
+        start, end = (_move_to_line(name, zones[column], line) for column in ('start_m', 'end_m'))
+        track.set_open_zones(list(zip(start.tolist(), end.tolist())))
     return track
 
 def speed_differences(lap, track, real):

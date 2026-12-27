@@ -224,8 +224,8 @@ def test_battery_is_used_where_it_helps(name):
 
 @pytest.mark.parametrize('name, season, max_time_error, max_speed_error', [
     # The cars were adjusted on Budapest and Silverstone. The other tracks check the model
-    ('Budapest', 2024, 0.01, 7), ('Silverstone', 2024, 0.01, 10), ('Suzuka', 2024, 0.03, 12), ('Spielberg', 2024, 0.03, 12),
-    ('Budapest', 2026, 0.01, 9), ('Silverstone', 2026, 0.01, 13), ('Spielberg', 2026, 0.01, 13),
+    ('Budapest', 2024, 0.01, 8), ('Silverstone', 2024, 0.01, 8), ('Suzuka', 2024, 0.03, 9), ('Spielberg', 2024, 0.03, 13),
+    ('Budapest', 2026, 0.01, 8), ('Silverstone', 2026, 0.01, 10), ('Spielberg', 2026, 0.01, 11),
 ])
 def test_laps_stay_close_to_the_real_telemetry(name, season, max_time_error, max_speed_error):
     track, real = load_track(name, season), load_real_lap(name, season)
@@ -233,6 +233,34 @@ def test_laps_stay_close_to_the_real_telemetry(name, season, max_time_error, max
     lap = simulate_lap(car, track, real.air_density)
     assert lap.time == pytest.approx(real.time, rel=max_time_error)
     assert 3.6 * np.sqrt((speed_differences(lap, track, real) ** 2).mean()) < max_speed_error
+
+@pytest.mark.parametrize('name', ['Budapest', 'Silverstone', 'Suzuka', 'Spielberg', 'Catalunya'])
+@pytest.mark.parametrize('season, build', [(2024, f1_car), (2026, f1_car_2026)])
+def test_fast_line_beats_the_least_curved_one(name, season, build):
+    '''The lines were made for the 2024 car. They have to help the other one too.'''
+    least_curved = simulate_lap(build(), load_track(name, season, line='raceline')).time
+    assert simulate_lap(build(), load_track(name, season)).time < least_curved - 1
+
+@pytest.mark.parametrize('name', ['Budapest', 'Silverstone', 'Suzuka', 'Spielberg', 'Catalunya'])
+def test_fast_line_stays_on_the_track(name):
+    line = load_track(name, 2024)
+    center = np.loadtxt(DATA / f'{name}-track.csv', delimiter=',', skiprows=1)
+    x, y, width_right, width_left = center.T
+    direction = np.array([np.roll(x, -1) - np.roll(x, 1), np.roll(y, -1) - np.roll(y, 1)])
+    direction /= np.linalg.norm(direction, axis=0)
+    closest = np.hypot(line.x[:, None] - x, line.y[:, None] - y).argmin(axis=1)
+    left = direction[0, closest] * (line.y - y[closest]) - direction[1, closest] * (line.x - x[closest])
+    # The middle of the car stays inside, up to the precision of the widths
+    assert (left <= width_left[closest] + 0.3).all()
+    assert (left >= -width_right[closest] - 0.3).all()
+
+def test_real_laps_follow_the_line():
+    '''A sample keeps its place on the track when the line changes.'''
+    old, new = load_track('Suzuka', 2024, line='raceline'), load_track('Suzuka', 2024)
+    before, after = load_real_lap('Suzuka', 2024, line='raceline').distance, load_real_lap('Suzuka', 2024).distance
+    places = [[np.interp(distance, track.distance, values) for values in (track.x, track.y)]
+              for track, distance in ((old, before), (new, after))]
+    assert np.hypot(*np.subtract(*places)).max() < 12  # m, the width of the track
 
 def test_catalunya_lap_time():
     '''No telemetry was used for this track. Its poles are the ones of 2021 and 2022.'''

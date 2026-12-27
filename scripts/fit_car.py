@@ -2,7 +2,8 @@
 
     python -m scripts.fit_car 2024
 
-The car is adjusted on Budapest and Silverstone only. The other tracks check the result.
+It uses the lines of `scripts/optimize_line.py`, which were made for the 2024 car: run both again, one after the
+other, when the model changes. The car is adjusted on Budapest and Silverstone only. The other tracks check the result.
 Needs scipy, which the simulation itself doesn't use.
 '''
 import sys

@@ -16,6 +16,6 @@ class Compound:
 
 # The grip of the soft tire comes from scripts/fit_car.py, the gaps between the compounds are estimates.
 # The degradation is an estimate too: the tires lose about 6% of their grip in 18, 28 and 40 laps of Budapest
-soft_compound = Compound(name="Soft", base_grip=1.795, initial_degradation_rate=0.00152, degradation_rate_change=0.000124)
-medium_compound = Compound(name="Medium", base_grip=1.777, initial_degradation_rate=0.00101, degradation_rate_change=0.000047)
-hard_compound = Compound(name="Hard", base_grip=1.75, initial_degradation_rate=0.00068, degradation_rate_change=0.0000236)
+soft_compound = Compound(name="Soft", base_grip=1.985, initial_degradation_rate=0.00152, degradation_rate_change=0.000124)
+medium_compound = Compound(name="Medium", base_grip=1.965, initial_degradation_rate=0.00101, degradation_rate_change=0.000047)
+hard_compound = Compound(name="Hard", base_grip=1.935, initial_degradation_rate=0.00068, degradation_rate_change=0.0000236)

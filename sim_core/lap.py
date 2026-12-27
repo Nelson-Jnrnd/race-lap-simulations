@@ -23,10 +23,14 @@ class Lap:
     electric_power: np.ndarray  # W, positive when the battery pushes the car, negative when it charges
     charge: np.ndarray  # J, energy left in the battery
 
+def make_envelopes(car, air_density=AIR_DENSITY):
+    '''The limits of a car with its movable wings closed, then open.'''
+    return Envelope(car, air_density), Envelope(car, air_density, is_open=True)
+
 class _Solver:
     '''Holds what doesn't change between two passes on the same lap.'''
 
-    def __init__(self, car, track, air_density):
+    def __init__(self, car, track, air_density, envelopes=None):
         self.car = car
         self.mass = car.get_mass()
         self.step = track.step
@@ -34,8 +38,7 @@ class _Solver:
         self.count = len(track.step)
         self.steps, self.curvatures = track.step.tolist(), track.curvature.tolist()
 
-        closed = Envelope(car, air_density)
-        opened = Envelope(car, air_density, is_open=True) if track.is_open.any() else closed
+        closed, opened = envelopes or make_envelopes(car, air_density)
         self.closed, self.opened = closed, opened
         self.corner_speed = closed.corner_speed(track.curvature)
         # Open wings give less grip, so they stay closed where the car needs it to turn
@@ -212,7 +215,7 @@ def _value_of_energy(solver, battery, run, electric_power):
             time_gain, energy_gain = saved[i], longer_braking[i] if braking[i] else 0
     return times, energies.clip(max=0.9 * battery.efficiency)
 
-def simulate_lap(car, track, air_density=AIR_DENSITY):
+def simulate_lap(car, track, air_density=AIR_DENSITY, envelopes=None):
     '''Computes the fastest flying lap of a car on a racing line, with the current state of its tires.
 
     The car always uses all of its grip. The lap is solved in three steps: the speed limit of every corner,
@@ -226,12 +229,15 @@ def simulate_lap(car, track, air_density=AIR_DENSITY):
     track : Track
     air_density
         In kg/m^3. Warm air and altitude make it lower, which gives less downforce and less drag.
+    envelopes
+        The result of `make_envelopes` for this car and this air density. It saves time when the same car
+        drives many laps.
 
     Returns
     -------
     Lap
     '''
-    solver = _Solver(car, track, air_density)
+    solver = _Solver(car, track, air_density, envelopes)
     if car.battery is None:
         run = solver.solve(np.zeros(solver.count))
         electric_power = charge = np.zeros(solver.count)
