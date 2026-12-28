@@ -33,7 +33,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-The notebooks show each part of the model: `lap_sim` (full lap), `tracks_sim` (comparison with the real telemetry), `battery_sim` (movable wings and battery), `line_sim` (fastest line), `car_sim` (straight line), `engine_sim`, `tire_sim` and `downforce_sim_new`. `python -m scripts.fit_car 2024` adjusts a car again, and `python -m scripts.optimize_line Budapest` finds the line of a track again (both need `scipy`).
+The notebooks show each part of the model: `lap_sim` (full lap), `tracks_sim` (comparison with the real telemetry), `battery_sim` (movable wings and battery), `line_sim` (fastest line), `wing_sim` (wing level for each track), `car_sim` (straight line), `engine_sim`, `tire_sim` and `downforce_sim_new`. `python -m scripts.fit_car 2024` adjusts a car again, and `python -m scripts.optimize_line Budapest` finds the line of a track again (both need `scipy`).
 
 ## Track simulation
 
@@ -69,7 +69,7 @@ The curvature is the mean one within 20 m of each point, because a car can't cha
 
 The car follows the fastest line found by `scripts/optimize_line.py`. It starts from the least curved line of TUMFTM and moves it sideways, at a point every 20 m, as long as the lap time drops. The middle of the car can go up to the edge of the track, so half of the car may use the kerb. The GPS of the real pole laps shows about the same limit.
 
-With the same car, this line is 1.6 to 3.2 s faster than the least curved one. `load_track(name, season, line='raceline')` gives the old line.
+With the same car, this line is 1.6 to 3.2 s faster than the least curved one on the five first tracks. `load_track(name, season, line='raceline')` gives the old line.
 
 ![lines](fig/budapest_lines.svg)
 
@@ -93,11 +93,35 @@ In 2026, a 350 kW motor helps the engine up to 290 km/h, then less and less unti
 
 ![battery](fig/silverstone_battery.svg)
 
+### Wing level
+
+More wing gives more grip in the corners and more drag on the straights. `find_wing_level` in `sim_core/setup.py` tries many levels and gives the fastest one. Level 1 is the car adjusted on the telemetry. The level multiplies the downforce of both wings, and most of their drag grows with its square.
+
+| Track (2024 car) | Fastest level | Level closest to the real speeds | Lap at level 1 | Lap at the fastest level | Real pole |
+| --- | --- | --- | --- | --- | --- |
+| Monza | 0.77 | 0.75 | 1:19.7 | 1:19.3 | 1:19.3 |
+| Silverstone | 0.95 | 0.95 | 1:25.6 | 1:25.6 | 1:25.8 |
+| Suzuka | 0.98 | 0.95 | 1:26.7 | 1:26.7 | 1:28.2 |
+| Spielberg | 1.20 (the limit) | 1.15 | 1:05.8 | 1:05.7 | 1:04.3 |
+| Budapest | 1.20 (the limit) | 1.05 | 1:15.3 | 1:14.6 | 1:15.2 |
+
+![wing_levels](fig/wing_levels.svg)
+
+```python
+from sim_core.presets import f1_car_2024
+from sim_core.setup import find_wing_level
+
+level = find_wing_level(f1_car_2024, load_track('Monza', 2024))
+car = f1_car_2024(wing_level=level)
+```
+
+The highest level, 1.2, is an assumption. Without it, Budapest would ask for 1.36, far above what the telemetry shows. The drag curve of the wings was chosen on Monza, so the good top speed there is not an independent check.
+
 ### Limits of the model
 
 - The simulation is still too slow in some fast corners, mostly at Spielberg, and too fast in some hairpins.
 - The fastest line of the simulation isn't closer to the GPS position of the real cars than the least curved one: both are about 2 to 3 m away on average, and the GPS itself has an error of a few meters. The lines were made for the 2024 car.
-- One car is used for all the tracks, while the real teams change their wings.
+- The cars were adjusted with the same wings at Budapest and Silverstone, and the laps of the first table use these wings everywhere. The rest of the setup never changes.
 - The dimensions of the car, its balance and the gaps between the compounds are estimates. For the 2026 car, other sets of values fit almost as well.
 - The driver is perfect, the suspension doesn't move and the track is flat. In a quick test, the slopes alone change the lap of Suzuka by only 0.1 s.
 - The plan for the battery is approximate: other plans can be about 0.1 s faster. Real drivers also charge the battery at the end of the straights more than the simulation does.
