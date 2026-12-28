@@ -23,9 +23,14 @@ def f1_torque_curve(rpm):
     '''Torque (Nm) with a peak of 670 Nm at 8500 RPM, which gives about 740 kW at 12000 RPM.'''
     return max(0, 670 - 6.67e-6 * (rpm - 8500) ** 2)
 
-def _aero_parts(downforce_area, drag_area, open_drag, open_front_wing):
+# Share of the drag of the wings that stays whatever their downforce. The rest grows with the square of the
+# downforce. It was chosen so that the car with the wings of the 2024 pole lap of Monza has the right drag
+FIXED_WING_DRAG = 0.2
+
+def _aero_parts(downforce_area, drag_area, open_drag, open_front_wing, wing_level):
     '''The parts of a car with the given total downforce and drag areas (Cl*A and Cd*A in m^2).
-    `open_drag` is the share of the drag of the whole car left once the wings are open.'''
+    `open_drag` is the share of the drag of the whole car left once the wings are open. These three values are
+    for a `wing_level` of 1. This level multiplies the downforce of both wings, not the one of the floor.'''
     lift, drag = downforce_area / 5, drag_area / 1.404
     front_wing = FrontWing(
         mainplane=FrontWing.MainPlane(quadratic_profile(0.9 * lift), quadratic_profile(0.15 * drag), base_weight=5),
@@ -46,6 +51,11 @@ def _aero_parts(downforce_area, drag_area, open_drag, open_front_wing):
     left = 1 - (1 - open_drag) * total_drag / movable_drag
     for part in movable:
         part.set_open_position(downforce=0.5, drag=left)
+
+    drag_level = FIXED_WING_DRAG + (1 - FIXED_WING_DRAG) * wing_level ** 2
+    for part in (front_wing.mainplane, front_wing.flaps, front_wing.endplates, rear_wing):
+        part.downforce = part.downforce.scaled(wing_level)
+        part.drag = part.drag.scaled(drag_level)
     return [front_wing, rear_wing, floor]
 
 def _tire(compound, grip, load_sensitivity):
@@ -66,21 +76,22 @@ def _engine(power, ratio_gears):
 def f1_car_2024(compound=soft_compound, power=FIT_2024['power'], downforce_area=FIT_2024['downforce_area'],
                 drag_area=FIT_2024['drag_area'], open_drag=FIT_2024['open_drag'], grip=FIT_2024['grip'],
                 load_sensitivity=FIT_2024['load_sensitivity'], brake_force=FIT_2024['brake_force'],
-                front_downforce=FIT_2024['front_downforce']):
-    '''A 2024 F1 car. Its rear wing opens in the DRS zones. The engine includes the electric motor.'''
+                front_downforce=FIT_2024['front_downforce'], wing_level=1):
+    '''A 2024 F1 car. Its rear wing opens in the DRS zones. The engine includes the electric motor.
+    `wing_level` sets the angle of the wings: see `sim_core/setup.py`.'''
     return Car(
         mass=755,  # 805 kg with the parts: 798 kg at least by the rules, and some fuel
         radius_wheel=0.36,
         engine=_engine(power, [3.3, 2.65, 2.07, 1.69, 1.43, 1.24, 1.08, 0.97]),
         tire=_tire(compound, grip, load_sensitivity),
-        aero_parts=_aero_parts(downforce_area, drag_area, open_drag, open_front_wing=False),
+        aero_parts=_aero_parts(downforce_area, drag_area, open_drag, open_front_wing=False, wing_level=wing_level),
         max_brake_force=brake_force,
         front_downforce=front_downforce,
     )
 
 def f1_car_2026(compound=soft_compound, harvest_limit=8.5e6, power=FIT_2026['power'],
                 downforce_area=FIT_2026['downforce_area'], drag_area=FIT_2026['drag_area'],
-                open_drag=FIT_2026['open_drag'], grip=FIT_2026['grip'], brake_force=FIT_2026['brake_force']):
+                open_drag=FIT_2026['open_drag'], grip=FIT_2026['grip'], brake_force=FIT_2026['brake_force'], wing_level=1):
     '''A 2026 F1 car: lighter, with less downforce, wings that open on the straights at both ends, and
     a 350 kW motor whose battery can't last the whole lap. `harvest_limit` is the most energy (J) that the
     rules let it charge in one lap, which changes with the track.'''
@@ -89,7 +100,7 @@ def f1_car_2026(compound=soft_compound, harvest_limit=8.5e6, power=FIT_2026['pow
         radius_wheel=0.36,
         engine=_engine(power, [3.23, 2.44, 1.99, 1.67, 1.39, 1.22, 1.05, 0.94]),
         tire=_tire(compound, grip, FIT_2024['load_sensitivity']),
-        aero_parts=_aero_parts(downforce_area, drag_area, open_drag, open_front_wing=True),
+        aero_parts=_aero_parts(downforce_area, drag_area, open_drag, open_front_wing=True, wing_level=wing_level),
         max_brake_force=brake_force,
         battery=Battery(harvest_limit=harvest_limit),
         wheelbase=3.4,

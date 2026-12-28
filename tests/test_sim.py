@@ -9,6 +9,7 @@ from sim_core.battery import Battery, power_limit_2026
 from sim_core.compound import hard_compound, medium_compound, soft_compound
 from sim_core.lap import simulate_lap, wear_tires
 from sim_core.presets import f1_car, f1_car_2026
+from sim_core.setup import WING_LEVELS, find_wing_level
 from sim_core.telemetry import HARVEST_LIMITS, load_real_lap, load_track, speed_differences
 from sim_core.tire import Tire
 from sim_core.track import Track
@@ -234,14 +235,14 @@ def test_laps_stay_close_to_the_real_telemetry(name, season, max_time_error, max
     assert lap.time == pytest.approx(real.time, rel=max_time_error)
     assert 3.6 * np.sqrt((speed_differences(lap, track, real) ** 2).mean()) < max_speed_error
 
-@pytest.mark.parametrize('name', ['Budapest', 'Silverstone', 'Suzuka', 'Spielberg', 'Catalunya'])
+@pytest.mark.parametrize('name', ['Budapest', 'Silverstone', 'Suzuka', 'Spielberg', 'Catalunya', 'Monza'])
 @pytest.mark.parametrize('season, build', [(2024, f1_car), (2026, f1_car_2026)])
 def test_fast_line_beats_the_least_curved_one(name, season, build):
     '''The lines were made for the 2024 car. They have to help the other one too.'''
     least_curved = simulate_lap(build(), load_track(name, season, line='raceline')).time
     assert simulate_lap(build(), load_track(name, season)).time < least_curved - 1
 
-@pytest.mark.parametrize('name', ['Budapest', 'Silverstone', 'Suzuka', 'Spielberg', 'Catalunya'])
+@pytest.mark.parametrize('name', ['Budapest', 'Silverstone', 'Suzuka', 'Spielberg', 'Catalunya', 'Monza'])
 def test_fast_line_stays_on_the_track(name):
     line = load_track(name, 2024)
     center = np.loadtxt(DATA / f'{name}-track.csv', delimiter=',', skiprows=1)
@@ -266,3 +267,30 @@ def test_catalunya_lap_time():
     '''No telemetry was used for this track. Its poles are the ones of 2021 and 2022.'''
     lap = simulate_lap(f1_car(), load_track('Catalunya', 2024))
     assert lap.time == pytest.approx(77.7, rel=0.04)
+
+def test_wing_level_trades_downforce_for_drag():
+    low, normal, high = (f1_car(wing_level=level) for level in (0.6, 1, 1.2))
+    assert low.get_downforce(80) < normal.get_downforce(80) < high.get_downforce(80)
+    assert low.get_drag(80) < normal.get_drag(80) < high.get_drag(80)
+    # The more wing the car has, the more drag it pays for the same downforce
+    cost = [(b.get_drag(80) - a.get_drag(80)) / (b.get_downforce(80) - a.get_downforce(80)) for a, b in ((low, normal), (normal, high))]
+    assert cost[0] < cost[1]
+    assert f1_car_2026(wing_level=0.6).get_drag(80) < f1_car_2026().get_drag(80)
+
+def test_wing_level_suits_the_track():
+    levels = {name: find_wing_level(f1_car, load_track(name, 2024), load_real_lap(name, 2024).air_density)
+              for name in ('Monza', 'Silverstone', 'Suzuka', 'Budapest')}
+    assert levels['Monza'] < 0.85 < levels['Silverstone'] < 1.05 < levels['Budapest'] <= WING_LEVELS[-1]
+    assert levels['Monza'] < levels['Suzuka'] < levels['Budapest']
+
+def test_wing_level_of_monza_matches_the_telemetry():
+    track, real = load_track('Monza', 2024), load_real_lap('Monza', 2024)
+    level = find_wing_level(f1_car, track, real.air_density)
+    errors, times = [], []
+    for car in (f1_car(), f1_car(wing_level=level)):
+        lap = simulate_lap(car, track, real.air_density)
+        times.append(lap.time)
+        errors.append(3.6 * np.sqrt((speed_differences(lap, track, real) ** 2).mean()))
+    assert times[1] < times[0]
+    assert times[1] == pytest.approx(real.time, rel=0.01)
+    assert errors[1] < 9 < errors[0]

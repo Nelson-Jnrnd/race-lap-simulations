@@ -15,6 +15,6 @@ was removed in 2023.
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **This license doesn't allow commercial use**, and
 these files keep it. Changes made: the position of the car was matched with the `*-raceline.csv` line, which gives
 `distance_m` with an error of a few meters, and the air density of `laps.csv` was computed from the weather. Samples marked
-as invalid by the source were removed. Suzuka 2026 is left out because too many are missing.
+as invalid by the source were removed. Suzuka 2026 is left out because too many are missing. Monza is only there for 2024.
 
 `drs_zones.csv` holds where the DRS was open on the 2024 pole laps, from the same source and under the same license.

@@ -12,6 +12,10 @@ class AerodynamicProfile:
         self.coef_medium_speed = coef_medium_speed
         self.coef_high_speed = coef_high_speed
     
+    def scaled(self, factor: float) -> 'AerodynamicProfile':
+        '''The same profile with all its forces multiplied by `factor`.'''
+        return AerodynamicProfile(lambda speed: factor * self.baseline(speed), self.coef_low_speed, self.coef_medium_speed, self.coef_high_speed)
+
     def output(self, speed):
         low_membership, medium_membership, high_membership = speed_membership(speed)
         out = self.baseline(kph_to_ms(speed))
