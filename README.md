@@ -44,12 +44,13 @@ python -m scripts.build_app
 This opens a workshop in the browser, in French, where the simulation runs again at each change:
 
 - **Atelier**: wings, power, downforce, drag, grip, mass and tires, with the whole lap, the load of each tire and a replay against another lap and the real pole.
+- **Tour en 3D**: the lap seen from behind the car, on board, beside the track or from above, against another lap or the real pole, with the load of each tire and the forces. The track is flat.
 - **Virages**: the speed and the time won or lost in each corner, against a lap kept as the reference. The 2024 and 2026 cars can be compared.
 - **Trajectoire**: the racing line can be moved by hand.
 - **Batterie**: where the 2026 car pushes and charges can be painted on the lap.
 - **Vrais tours**: the simulated lap against the real pole.
 
-`app/workshop.py` holds what the page asks to the simulation. It runs in the browser with [Pyodide](https://pyodide.org), so there is no server to install. `scripts/build_app.py` downloads Pyodide once, and writes the whole application in `build/app`, a folder that any web server can serve. It needs only the standard library of Python. The real laps shown in the application can't be used commercially (see `data/README.md`).
+`app/workshop.py` holds what the page asks to the simulation. It runs in the browser with [Pyodide](https://pyodide.org), so there is no server to install. `scripts/build_app.py` downloads Pyodide and [three.js](https://threejs.org) once, and writes the whole application in `build/app`, a folder that any web server can serve. It needs only the standard library of Python. The real laps shown in the application can't be used commercially (see `data/README.md`).
 
 `simulate_lap(car, track, motor_plan=plan)` follows a plan of the electric motor made by hand.
 
