@@ -13,16 +13,23 @@ def wing_lap_times(build_car, track, air_density=AIR_DENSITY, levels=WING_LEVELS
     '''The lap time (s) for each wing level. `build_car` takes a `wing_level`, like the cars of `presets.py`.'''
     return np.array([simulate_lap(build_car(wing_level=level), track, air_density).time for level in levels])
 
-def find_wing_level(build_car, track, air_density=AIR_DENSITY, levels=WING_LEVELS):
-    '''The wing level that gives the fastest lap.
+def fastest_level(levels, times):
+    '''The wing level that gives the fastest lap, from the lap times of a few levels.
 
-    More wing gives more grip in the corners and more drag on the straights. The lap time is nearly flat
-    around the best level, so a parabola through the closest levels finds it better than the lowest time.
+    The lap time is nearly flat around the best level, so a parabola through the closest levels finds it
+    better than the lowest time.
     '''
-    times = wing_lap_times(build_car, track, air_density, levels)
+    levels, times = np.asarray(levels), np.asarray(times)
     best = levels[times.argmin()]
     near = np.abs(levels - best) <= FIT_WIDTH + 1e-9
     curve, slope, _ = np.polyfit(levels[near], times[near], 2)
     if curve <= 0:
         return float(best)
     return float(np.clip(-slope / (2 * curve), levels[near].min(), levels[near].max()))
+
+def find_wing_level(build_car, track, air_density=AIR_DENSITY, levels=WING_LEVELS):
+    '''The wing level that gives the fastest lap.
+
+    More wing gives more grip in the corners and more drag on the straights.
+    '''
+    return fastest_level(levels, wing_lap_times(build_car, track, air_density, levels))
