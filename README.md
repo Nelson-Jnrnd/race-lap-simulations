@@ -35,6 +35,24 @@ python -m pytest
 
 The notebooks show each part of the model: `lap_sim` (full lap), `tracks_sim` (comparison with the real telemetry), `battery_sim` (movable wings and battery), `line_sim` (fastest line), `wing_sim` (wing level for each track), `car_sim` (straight line), `engine_sim`, `tire_sim` and `downforce_sim_new`. `python -m scripts.fit_car 2024` adjusts a car again, and `python -m scripts.optimize_line Budapest` finds the line of a track again (both need `scipy`).
 
+## Application
+
+```
+python -m scripts.build_app
+```
+
+This opens a workshop in the browser, in French, where the simulation runs again at each change:
+
+- **Atelier**: wings, power, downforce, drag, grip, mass and tires, with the whole lap, the load of each tire and a replay against another lap and the real pole.
+- **Virages**: the speed and the time won or lost in each corner, against a lap kept as the reference. The 2024 and 2026 cars can be compared.
+- **Trajectoire**: the racing line can be moved by hand.
+- **Batterie**: where the 2026 car pushes and charges can be painted on the lap.
+- **Vrais tours**: the simulated lap against the real pole.
+
+`app/workshop.py` holds what the page asks to the simulation. It runs in the browser with [Pyodide](https://pyodide.org), so there is no server to install. `scripts/build_app.py` downloads Pyodide once, and writes the whole application in `build/app`, a folder that any web server can serve. It needs only the standard library of Python. The real laps shown in the application can't be used commercially (see `data/README.md`).
+
+`simulate_lap(car, track, motor_plan=plan)` follows a plan of the electric motor made by hand.
+
 ## Track simulation
 
 Taking track information gathered from GPS data in a project of TUMFTM to calculate and simulate forces acting on the vehicle.

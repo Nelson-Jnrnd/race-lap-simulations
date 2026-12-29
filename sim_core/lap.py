@@ -22,6 +22,7 @@ class Lap:
     is_open: np.ndarray  # True where the movable wings are open
     electric_power: np.ndarray  # W, positive when the battery pushes the car, negative when it charges
     charge: np.ndarray  # J, energy left in the battery
+    motor_plan: np.ndarray  # from 1 where the motor pushes with all its power, to -1 where it charges from the engine
 
 def make_envelopes(car, air_density=AIR_DENSITY):
     '''The limits of a car with its movable wings closed, then open.'''
@@ -180,7 +181,24 @@ def _plan_battery(solver, battery, charging_share):
     def shift(less):
         return np.where(modes > -1, (modes + 0.5 - less).clip(-1, 1), modes) if less < 0.5 else (modes + 0.5 - less).clip(-1, 1)
     less = find_threshold(lambda less: drive(shift(less))[2].min() >= 0, 2.5, 9)
-    return drive(shift(less))
+    return *drive(shift(less)), shift(less)
+
+def _follow_plan(solver, battery, plan):
+    '''The lap with a motor plan made by hand. Where the battery gets empty, the motor stops pushing until
+    it is charged again.'''
+    limits = [battery.power_limit(speed) for speed in SPEEDS]
+    modes = np.clip(np.asarray(plan, dtype=float), -1, 1)
+    while True:
+        run = solver.solve(modes, limits, battery.harvest_power)
+        power = run.electric_power(battery)
+        charge = np.array(battery.charge_over_lap(power, run.durations))
+        empty = np.flatnonzero((charge < 0) & (modes > 0))
+        if len(empty) == 0:
+            return run, power, charge, modes
+        # What comes later depends on this first point, so it is only checked on the next pass
+        charging = np.flatnonzero(power[empty[0]:] < 0)
+        end = empty[0] + charging[0] if len(charging) else solver.count
+        modes[empty[0]:end] = modes[empty[0]:end].clip(max=0)
 
 def _value_of_energy(solver, battery, run, electric_power):
     '''What one more Joule at the wheels changes, at each point of a lap.
@@ -215,7 +233,7 @@ def _value_of_energy(solver, battery, run, electric_power):
             time_gain, energy_gain = saved[i], longer_braking[i] if braking[i] else 0
     return times, energies.clip(max=0.9 * battery.efficiency)
 
-def simulate_lap(car, track, air_density=AIR_DENSITY, envelopes=None):
+def simulate_lap(car, track, air_density=AIR_DENSITY, envelopes=None, motor_plan=None):
     '''Computes the fastest flying lap of a car on a racing line, with the current state of its tires.
 
     The car always uses all of its grip. The lap is solved in three steps: the speed limit of every corner,
@@ -232,6 +250,9 @@ def simulate_lap(car, track, air_density=AIR_DENSITY, envelopes=None):
     envelopes
         The result of `make_envelopes` for this car and this air density. It saves time when the same car
         drives many laps.
+    motor_plan
+        What the electric motor does at each point of the track, from 1 to push with all the power that the
+        rules allow, to -1 to charge the battery from the engine. By default, the best plan is searched.
 
     Returns
     -------
@@ -240,9 +261,11 @@ def simulate_lap(car, track, air_density=AIR_DENSITY, envelopes=None):
     solver = _Solver(car, track, air_density, envelopes)
     if car.battery is None:
         run = solver.solve(np.zeros(solver.count))
-        electric_power = charge = np.zeros(solver.count)
+        electric_power = charge = modes = np.zeros(solver.count)
+    elif motor_plan is not None:
+        run, electric_power, charge, modes = _follow_plan(solver, car.battery, motor_plan)
     else:
-        run, electric_power, charge = _solve_with_battery(solver, car.battery)
+        run, electric_power, charge, modes = _solve_with_battery(solver, car.battery)
 
     return Lap(
         time=run.time,
@@ -256,6 +279,7 @@ def simulate_lap(car, track, air_density=AIR_DENSITY, envelopes=None):
         is_open=run.is_open,
         electric_power=electric_power,
         charge=charge,
+        motor_plan=modes,
     )
 
 def wear_tires(car, lap, temperature=90, surface_grip=0.8, air_density=AIR_DENSITY):

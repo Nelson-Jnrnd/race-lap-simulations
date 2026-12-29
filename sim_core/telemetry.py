@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from sim_core.track import Track
+from sim_core.track import Track, normals
 
 DATA = Path(__file__).parent.parent / 'data'
 POSITION_ERROR = 8  # m, on each side
@@ -56,6 +56,19 @@ def load_track(name, season, line='fastline'):
         start, end = (_move_to_line(name, zones[column], line) for column in ('start_m', 'end_m'))
         track.set_open_zones(list(zip(start.tolist(), end.tolist())))
     return track
+
+def room_around(name, line, margin=0):
+    '''How far each point of a line can move to the left (m), from the lowest move to the highest.
+
+    A negative move goes to the right. The middle of the car stays `margin` meters inside the track.
+    '''
+    points = np.column_stack((line.x, line.y))
+    center = np.loadtxt(DATA / f'{name}-track.csv', delimiter=',', skiprows=1)
+    # Room on each side, from the closest point of the center line
+    closest = np.linalg.norm(points[:, None] - center[None, :, :2], axis=2).argmin(axis=1)
+    width_right, width_left = center[closest, 2], center[closest, 3]
+    offset = ((points - center[closest, :2]) * normals(center[:, :2])[closest]).sum(axis=1)
+    return np.minimum(-(width_right + offset - margin), 0), np.maximum(width_left - offset - margin, 0)
 
 def speed_differences(lap, track, real):
     '''Simulated speed minus real speed (m/s) at each sample of the real lap.

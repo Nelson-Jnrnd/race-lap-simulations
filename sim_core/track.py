@@ -2,6 +2,12 @@ import numpy as np
 
 STEERING_DISTANCE = 20  # m, on each side of a point
 
+def normals(points):
+    '''Unit vectors to the left of a closed line.'''
+    direction = np.roll(points, -1, axis=0) - np.roll(points, 1, axis=0)
+    direction /= np.linalg.norm(direction, axis=1)[:, None]
+    return np.column_stack((-direction[:, 1], direction[:, 0]))
+
 class Track:
     '''A closed racing line, described by its points in meters.
 
@@ -44,6 +50,10 @@ class Track:
             if (end - start) % self.length >= min_length:
                 straights.append((float(start), float(end)))
         return straights
+
+    def normals(self):
+        '''Unit vectors to the left of the line, at each point.'''
+        return normals(np.column_stack((self.x, self.y)))
 
     def _smooth(self, curvature):
         '''Mean curvature within STEERING_DISTANCE of each point: a car can't change its direction at once.

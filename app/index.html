@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atelier de course</title>
+<meta name="claude:search" content="Atelier de réglage d'une voiture de Formule 1. On change l'aileron, la puissance, la masse, les pneus, la trajectoire et la batterie, et une simulation physique recalcule le tour. Circuit, courbes et tableaux sur fond sombre, avec comparaison à de vrais tours de pole. Autres noms : simulateur de tour, lap time simulator, télémétrie.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600&display=swap">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <h1>Atelier</h1>
+  <label class="pick" for="track">Circuit <select id="track"></select></label>
+  <div class="group" role="group" aria-label="Voiture" id="season"><button type="button" data-season="2024">Voiture 2024</button><button type="button" data-season="2026">Voiture 2026</button></div>
+  <nav aria-label="Vues" id="views">
+    <a href="#atelier">Atelier</a><a href="#virages">Virages</a><a href="#trajectoire">Trajectoire</a><a href="#batterie">Batterie</a><a href="#vrais-tours">Vrais tours</a>
+  </nav>
+</header>
+<p id="message" role="status">Chargement…</p>
+<main hidden>
+  <aside>
+    <section class="summary" aria-live="polite">
+      <div><span>Mon tour</span><strong id="time">–</strong></div>
+      <div><span id="versus">Écart</span><strong id="gap">–</strong></div>
+    </section>
+    <details id="settings" open>
+      <summary>Réglages</summary>
+      <div id="sliders"></div>
+      <div class="field"><span id="tires-label">Pneus</span><div class="group" role="group" aria-labelledby="tires-label" id="compound"><button type="button" data-compound="soft">Tendre</button><button type="button" data-compound="medium">Moyen</button><button type="button" data-compound="hard">Dur</button></div></div>
+      <div class="buttons"><button type="button" id="best-wing">Trouver le meilleur aileron</button><button type="button" id="reset">Tout remettre à zéro</button></div>
+      <p class="note" id="wing-note" role="status"></p>
+    </details>
+    <section>
+      <h2>Mes tours</h2>
+      <p class="note">Choisis celui qui sert de référence.</p>
+      <ul id="laps"></ul>
+      <div class="buttons"><button type="button" id="keep" class="strong">Garder ce tour</button></div>
+    </section>
+  </aside>
+  <div id="view"></div>
+</main>
+<footer>Simulation physique d'un tour de qualification. Lignes et largeurs : <a href="https://github.com/TUMFTM/racetrack-database">TUMFTM</a> (LGPL-3.0). Vrais tours : <a href="https://openf1.org">OpenF1</a> (CC BY-NC-SA 4.0, pas d'usage commercial), recalés sur la ligne de la simulation. Projet sans lien avec la Formule 1.</footer>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

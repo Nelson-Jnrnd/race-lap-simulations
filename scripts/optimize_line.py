@@ -14,18 +14,12 @@ from scipy.optimize import minimize
 
 from sim_core.lap import make_envelopes, simulate_lap
 from sim_core.presets import f1_car_2024
-from sim_core.telemetry import DATA, load_track
+from sim_core.telemetry import DATA, load_track, room_around
 from sim_core.track import Track
 
 EDGE_MARGIN = 0  # m, between the middle of the car and the edge of the track: half of the car may use the kerb
 STAGES = ((60, 20), (30, 30), (20, 20))  # m between the points that move, and number of steps
 SMALL_MOVE = 0.05  # m, to measure the effect of each point on the lap time
-
-def _normals(points):
-    '''Unit vectors to the left of a closed line.'''
-    direction = np.roll(points, -1, axis=0) - np.roll(points, 1, axis=0)
-    direction /= np.linalg.norm(direction, axis=1)[:, None]
-    return np.column_stack((-direction[:, 1], direction[:, 0]))
 
 class LineProblem:
     '''The lap time as a function of how far the line moves to the left, at points spread along the track.'''
@@ -34,17 +28,11 @@ class LineProblem:
         self.name = name
         self.raceline = load_track(name, 2024, line='raceline')
         self.points = np.column_stack((self.raceline.x, self.raceline.y))
-        self.normals = _normals(self.points)
+        self.normals = self.raceline.normals()
         self.car = f1_car_2024()
         self.envelopes = make_envelopes(self.car)
 
-        # Room on each side, from the closest point of the center line
-        center = np.loadtxt(DATA / f'{name}-track.csv', delimiter=',', skiprows=1)
-        closest = np.linalg.norm(self.points[:, None] - center[None, :, :2], axis=2).argmin(axis=1)
-        width_right, width_left = center[closest, 2], center[closest, 3]
-        offset = ((self.points - center[closest, :2]) * _normals(center[:, :2])[closest]).sum(axis=1)
-        self.most_left = np.maximum(width_left - offset - EDGE_MARGIN, 0)
-        self.most_right = np.minimum(-(width_right + offset - EDGE_MARGIN), 0)
+        self.most_right, self.most_left = room_around(name, self.raceline, EDGE_MARGIN)
 
     def set_spacing(self, spacing):
         count = round(self.raceline.length / spacing)
