@@ -25,13 +25,13 @@ const speedLines = (withReference = true) => [
   { name: 'Moi', color: COLORS.mine, values: state.lap.speed },
 ];
 
-function follow(...charts) {
+export function follow(...charts) {
   for (const chart of charts) chart.onPoint = (i) => moveCursor(i);
   return (i) => charts.forEach((chart) => chart.moveTo(i));
 }
 
 // The point of a lap reached after some seconds
-function pointAt(elapsed, seconds) {
+export function pointAt(elapsed, seconds) {
   let low = 0;
   let high = elapsed.length;
   while (high - low > 1) { const middle = (low + high) >> 1; if (elapsed[middle] > seconds) high = middle; else low = middle; }
@@ -40,7 +40,7 @@ function pointAt(elapsed, seconds) {
 
 function batteryColor(power) { return power > 20 ? COLORS.mine : power < -20 ? COLORS.charge : null; }
 
-function trackMap(host, { colorOf, others = () => [] }) {
+export function trackMap(host, { colorOf, others = () => [] }) {
   let place;
   const draw = drawIn(host, (width) => {
     const height = Math.min(Math.max(width * 0.55, 240), 440);
@@ -451,7 +451,26 @@ function battery(host) {
   };
 }
 
+// The 3D library is only loaded for this view
+function lap3D(host) {
+  const message = document.createElement('p');
+  message.className = 'note';
+  message.textContent = 'Chargement de la vue en 3D…';
+  host.append(message);
+  let view = null;
+  let left = false;
+  import('./replay.js').then(({ replay }) => {
+    if (left) return;
+    message.remove();
+    view = replay(host);
+    view.update();
+    view.moveTo(state.cursor);
+  }).catch((error) => { console.error(error); message.textContent = 'La vue en 3D ne peut pas s’ouvrir ici. Il faut un navigateur avec WebGL.'; });
+  return { update: () => view?.update(), moveTo: (i) => view?.moveTo(i), leave: () => { left = true; view?.leave(); } };
+}
+
 export const views = {
+  'tour-3d': lap3D,
   atelier: workshop,
   virages: (host) => cornerView(host, { title: 'Virage par virage, face à la référence', other: () => state.referenceLap, otherName: 'Référence', color: COLORS.reference }),
   trajectoire: racingLine,
